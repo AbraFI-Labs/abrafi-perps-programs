@@ -1,0 +1,121 @@
+name: Record Build Hashes
+# Runs in this repository. On each push
+# to main it builds the three audited programs with solana-verify (Docker,
+# pinned image and platform tools from verified-build.env) and publishes their
+# sha256 as SHA256SUMS on the fixed "build-hashes" release, with a
+# "# commit=<sha>" line naming the commit built, so anyone can compare an
+# independent build of that commit with that file.
+# A release asset, not a commit back to main, so the workflow never
+# re-triggers itself.
+#
+# Two jobs: the build runs repository code with a read-only token and no
+# stored credentials; only the publish job, which runs no repository code,
+# can write (the release). Both run for main only.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: record-build-hashes
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Build with solana-verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Read verified-build settings
+        run: |
+          set -euo pipefail
+          # Each key exactly once, the value on its own line, and
+          # checked against its own pattern before it reaches the environment.
+          settings=verified-build.env
+          for key in PUBLIC_MOUNT_PATH VERIFIED_BUILD_IMAGE SBF_TOOLS_VERSION SOLANA_VERIFY_VERSION; do
+            case $key in
+              PUBLIC_MOUNT_PATH) pattern='^[a-z][a-z0-9-]*$' ;;
+              VERIFIED_BUILD_IMAGE) pattern='^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$' ;;
+              SBF_TOOLS_VERSION) pattern='^v[0-9]+\.[0-9]+(\.[0-9]+)?$' ;;
+              SOLANA_VERIFY_VERSION) pattern='^[0-9]+\.[0-9]+\.[0-9]+$' ;;
+            esac
+            if [ "$(grep -c "^${key}=" "$settings")" -ne 1 ]; then
+              echo "$settings must hold exactly one $key"; exit 1
+            fi
+            value=$(sed -n "s/^${key}=//p" "$settings")
+            if ! [[ $value =~ $pattern ]]; then
+              echo "$settings: $key is not valid"; exit 1
+            fi
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - name: Install solana-verify
+        # Built with the runner's stable Rust from the repository root; the
+        # workspace's rust-toolchain.toml is in the mount folder and does not apply.
+        run: cargo install solana-verify --version "$SOLANA_VERIFY_VERSION" --locked
+      - name: Pull the build image
+        run: docker pull "$VERIFIED_BUILD_IMAGE"
+      - name: Build the audited programs
+        # vega: the core build (no borrowing, auction or non-USDaf collateral).
+        # vega_oracle and vega_compliance have one build. solana-verify 0.5.2
+        # takes a relative mount argument as a Docker volume name, so it runs
+        # inside the workspace folder with no mount argument.
+        run: |
+          set -euo pipefail
+          cd "$PUBLIC_MOUNT_PATH"
+          sbf_args="--tools-version $SBF_TOOLS_VERSION"
+          solana-verify build --library-name vega \
+            --base-image "$VERIFIED_BUILD_IMAGE" --cargo-build-sbf-args="$sbf_args" \
+            -- --no-default-features --features custom-heap
+          for library in vega_oracle vega_compliance; do
+            solana-verify build --library-name "$library" \
+              --base-image "$VERIFIED_BUILD_IMAGE" --cargo-build-sbf-args="$sbf_args"
+          done
+      - name: Hash the binaries
+        id: sums
+        run: |
+          set -euo pipefail
+          cd "$PUBLIC_MOUNT_PATH/target/deploy"
+          sums=$(sha256sum vega.so vega_oracle.so vega_compliance.so)
+          echo "$sums"
+          echo "sums=$(printf '%s' "$sums" | base64 -w0)" >> "$GITHUB_OUTPUT"
+  publish:
+    name: Publish SHA256SUMS to the build-hashes release
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Write SHA256SUMS
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SUMS" | base64 -d > /tmp/sums
+          # Exactly the three binaries, each with a sha256.
+          awk 'NF != 2 || $1 !~ /^[0-9a-f]{64}$/ { exit 1 }' /tmp/sums
+          [ "$(awk '{ print $2 }' /tmp/sums | tr '\n' ' ')" = "vega.so vega_oracle.so vega_compliance.so " ]
+          {
+            echo "# commit=$GITHUB_SHA"
+            cat /tmp/sums
+          } > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish to the build-hashes release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! gh release view build-hashes >/dev/null 2>&1; then
+            gh release create build-hashes --title "Build hashes" \
+              --notes "SHA256SUMS of the latest solana-verify build of main; the # commit= line names the commit built. Build settings: verified-build.env of that commit."
+          fi
+          gh release upload build-hashes SHA256SUMS --clobber

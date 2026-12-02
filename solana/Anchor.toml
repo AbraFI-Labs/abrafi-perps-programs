@@ -1,0 +1,39 @@
+[toolchain]
+package_manager = "pnpm"
+
+[features]
+seeds = false
+skip-lint = false
+
+# Test IDs: builds without VEGA_PROGRAM_ID, USDAF_VAULT_PROGRAM_ID,
+# VEGA_LIQUIDITY_PROGRAM_ID, VEGA_ORACLE_PROGRAM_ID, VEGA_COMPLIANCE_PROGRAM_ID
+# or SUSDAF_PROGRAM_ID use these
+# (programs/program-id-build.rs), and the test fixtures were captured with
+# them. Deployments pass their own program IDs to the build
+# instead.
+[programs.localnet]
+vega = "9yk3GrWUGTwZarPLoH9gEywgs2Cmd3UoVUph3FsQJSrh"
+usdaf_vault = "518L2vyhiY7rGWSJrLVtJC9iMN56bm5XW4jUFYvakAhY"
+vega_liquidity = "9wbLSvyzBgEWn2CmxsrK5n2mDB6fZGgmWNx8t12Uhscp"
+vega_oracle = "FaeLUX2NwwY9Ek3tS2Vx7yDN6bQ3bTz4T6kfg8KmGjDx"
+vega_compliance = "J85P6CH3jRc2yVHyfD6h5tPXy84hq7ZLyCrEtsc8ak7Z"
+# Not built here: the sUSDaf staking program, whose accounts Vega reads.
+# Vega's test builds trust this ID
+# (SUSDAF_PROGRAM_ID); localnet tests load a pinned build of that program
+# at it.
+susdaf = "99ZRn7SKrbSz5Koaa29bG5Wce8dQF3rkEG7LFNKPnXf8"
+
+[[test.genesis]]
+address = "8dkgSKEYVSU5fBnpXCcR32befRMQ5ESakoASwYQQ7ZcF"
+program = "target/deploy/swoon.so"
+
+[[test.genesis]]
+address = "6pZampCRtDM3rQTZpGaJwp7w5h24ZGRnZoENQvjuYSGb"
+program = "target/deploy/lfo.so"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
