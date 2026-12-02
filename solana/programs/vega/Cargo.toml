@@ -1,0 +1,106 @@
+[package]
+name = "vega"
+version = "0.1.0"
+description = "Created with Anchor"
+edition = "2021"
+build = "../program-id-build.rs"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "vega"
+
+[features]
+# custom-heap: vega defines its own bump allocator over the full 256 KiB
+# RequestHeapFrame region (see lib.rs `heap` module). Required for
+# signed-order settlement, harmless for every other path.
+default = ["custom-heap", "borrow-auction"]
+# borrow-auction: the credit line, the collateral auction and held sales, and
+# non-USDaf collateral (27 instructions and the line, lot and sale branches
+# inside the kept ones). On by default: the normal build is the full build.
+# The core build (`pnpm build:programs:core`) is
+# `--no-default-features --features custom-heap`, which leaves all of it out
+# and liquidates without a sale (Reduce -> Insurance -> loss ADL -> finish).
+borrow-auction = []
+# Integration tests (litesvm): run the REAL compiled program against REAL
+# accounts in-process. Opt-in so `cargo test` stays fast and so these never
+# affect the deployable build. Requires target/deploy/vega.so to exist
+# (scripts/build-program.sh, platform-tools v1.50 pinned).
+#   pnpm test:integration
+integration-tests = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "vega-program-macro/idl-build"]
+anchor-debug = ["vega-program-macro/anchor-debug"]
+custom-heap = []
+# Read by the entrypoint macro (`custom_panic_default!`): when set, the program
+# supplies its own panic handler. Vega does not set it, so the stock handler
+# is used; declared so the macro's `cfg` names a known feature.
+custom-panic = []
+
+[dependencies]
+vega-program-macro = { path = "../../crates/vega-program-macro" }
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+solana-sha256-hasher = "2.3.0"
+# Anchor's `zero_copy` derives expand to `::bytemuck`; the liquidation round
+# account is zero-copy. Already in the lock through anchor-lang.
+bytemuck = { version = "1.25.0", features = ["derive", "min_const_generics"] }
+# The debt pool Vega borrows from by CPI: its account types, the pure borrow
+# preflight and the interest math, so Vega reads the pool exactly as the pool
+# computes it. `cpi` builds it without its entrypoint.
+vega-liquidity = { path = "../vega-liquidity", features = ["cpi"] }
+# The price feeds Vega reads: only the `PriceFeed` discriminator, length and
+# layout version, so the reader's fixed offsets are pinned to the feed program.
+# No CPI; `cpi` builds it without its entrypoint.
+vega-oracle = { path = "../vega-oracle", features = ["cpi"] }
+# The sUSDaf settlement rate: staking-account checks, the reading and its
+# guard. Shared with vega-liquidity, so both read the rate the same way.
+settlement-rate = { path = "../../crates/settlement-rate" }
+# The Vega compliance program's per-wallet record: seed, layout and the checked
+# raw-byte reader the Vega compliance program itself uses. No CPI: Vega reads the
+# record by address and owner (`VEGA_COMPLIANCE_PROGRAM_ID`).
+vega-compliance-reader = { path = "../../crates/vega-compliance-reader" }
+
+[dev-dependencies]
+serde_json = "1"
+hex = "0.4"
+# Property-based / fuzz testing of the pure on-chain money math. Dev-only — it
+# is NEVER compiled into the deployed BPF program (dev-dependencies are excluded
+# from the cdylib build), so it cannot ship on-chain.
+proptest = "1"
+
+# Integration harness (2026-08-04). Runs the REAL compiled program against REAL
+# accounts in-process, so the ACCOUNT PLUMBING is exercised -- not just the pure
+# math: pure-math unit tests alone cannot catch account-plumbing defects.
+# Dev-only; never compiled into the deployed BPF cdylib.
+# HARNESS CHOICE (2026-08-04, probed empirically — do not swap without re-probing):
+#   litesvm 0.6.x  -> compiles against solana 2.x BUT its message_processor uses
+#                     the pre-agave runtime API (get_account_at_index,
+#                     FeatureSet vs agave_feature_set::FeatureSet) -> 7 errors.
+#   litesvm >=0.8  -> moved to the solana 3.x crate line (solana-keypair 3.x),
+#                     which breaks anchor-lang 0.32.1's 2.x pins with
+#                     error[E0277]: `DecodeError: std::error::Error` not satisfied.
+#   => NO litesvm version fits. solana-program-test 2.3.13 resolves cleanly
+#      (solana-keypair 2.2.3, same 2.x line as anchor). Official harness,
+#      banks-client based, purpose-built for exactly this.
+solana-program-test = "2.3"
+solana-sdk = "2.3"
+# solana-program-test's harness is async; #[tokio::test] needs the macro.
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# Integration tests build REAL SPL mint/token accounts (Mint::pack /
+# Account::pack) so token-moving instructions are exercised against genuine
+# token state, not stubs. Dev-only; never in the BPF cdylib.
+spl-token = { version = "6", features = ["no-entrypoint"] }
+# Fills verify both signed orders through the Ed25519 precompile instruction
+# before them (`instructions/settlement/auth/signed_fill.rs`). There is
+# no test bypass, so the integration harness prepends a REAL precompile ix.
+# Helper lives in this standalone crate, not solana-sdk 2.3.
+solana-ed25519-program = "2.2.3"
+ed25519-dalek = "1.0.1"
+# dalek 1.0.1 Keypair::generate takes a rand 0.7 CryptoRng.
+rand = "0.7"
+
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

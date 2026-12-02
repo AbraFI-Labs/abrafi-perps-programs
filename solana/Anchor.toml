@@ -1,0 +1,44 @@
+[toolchain]
+package_manager = "pnpm"
+
+[features]
+seeds = false
+skip-lint = false
+
+# Test IDs: builds without VEGA_PROGRAM_ID, USDAF_VAULT_PROGRAM_ID,
+# VEGA_LIQUIDITY_PROGRAM_ID, VEGA_ORACLE_PROGRAM_ID, VEGA_COMPLIANCE_PROGRAM_ID
+# or SUSDAF_PROGRAM_ID use these
+# (programs/program-id-build.rs), and the package ships the IDLs of the five
+# programs built here. Deployments pass their program IDs to the build
+# instead; see DEVOPS.md.
+[programs.localnet]
+vega = "9yk3GrWUGTwZarPLoH9gEywgs2Cmd3UoVUph3FsQJSrh"
+usdaf_vault = "518L2vyhiY7rGWSJrLVtJC9iMN56bm5XW4jUFYvakAhY"
+vega_liquidity = "9wbLSvyzBgEWn2CmxsrK5n2mDB6fZGgmWNx8t12Uhscp"
+vega_oracle = "FaeLUX2NwwY9Ek3tS2Vx7yDN6bQ3bTz4T6kfg8KmGjDx"
+vega_compliance = "J85P6CH3jRc2yVHyfD6h5tPXy84hq7ZLyCrEtsc8ak7Z"
+# Not built here: the sUSDaf staking program (abrafi-staking-liquid with
+# `susdaf-compat`, from abrafi-contracts). Vega's test builds trust this ID
+# (SUSDAF_PROGRAM_ID); localnet loads the pinned build at it
+# (scripts/e2e/build-susdaf-staking.sh).
+susdaf = "99ZRn7SKrbSz5Koaa29bG5Wce8dQF3rkEG7LFNKPnXf8"
+
+[[test.genesis]]
+address = "8dkgSKEYVSU5fBnpXCcR32befRMQ5ESakoASwYQQ7ZcF"
+program = "target/deploy/swoon.so"
+
+[[test.genesis]]
+address = "6pZampCRtDM3rQTZpGaJwp7w5h24ZGRnZoENQvjuYSGb"
+program = "target/deploy/lfo.so"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+# The legacy mocha suite (tests/*.ts) was removed with the domain-0 routes; the
+# program tests are the Rust integration suites.
+test = "pnpm test:integration"
