@@ -1,0 +1,20 @@
+[package]
+name = "vega-program-macro"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+proc-macro = true
+
+[features]
+anchor-debug = ["anchor-syn/anchor-debug"]
+idl-build = ["anchor-syn/idl-build"]
+interface-instructions = ["anchor-syn/interface-instructions"]
+event-cpi = ["anchor-syn/event-cpi"]
+
+[dependencies]
+anchor-syn = "=0.32.1"
+proc-macro2 = "=1.0.106"
+quote = "=1.0.45"
+syn = { version = "=1.0.109", features = ["full"] }

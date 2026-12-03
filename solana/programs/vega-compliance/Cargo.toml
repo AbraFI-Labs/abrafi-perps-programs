@@ -1,0 +1,34 @@
+[package]
+name = "vega-compliance"
+version = "0.1.0"
+description = "The on-chain Vega compliance program: one record per restricted wallet, written only by the compliance authority"
+edition = "2021"
+build = "../program-id-build.rs"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "vega_compliance"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+vega-compliance-reader = { path = "../../crates/vega-compliance-reader" }
+
+[dev-dependencies]
+# Dev-only: never compiled into the SBF cdylib.
+solana-program-test = "2.3"
+solana-sdk = "2.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

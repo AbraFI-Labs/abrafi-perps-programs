@@ -1,0 +1,14 @@
+[package]
+name = "vega-compliance-reader"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The Vega compliance program's per-wallet record: seed, layout and a checked raw-byte reader, shared by that program and its readers"
+
+# No dependencies: the reader works on raw account bytes and 32-byte keys, so
+# the Vega compliance program and any program that reads its records (Vega) use the
+# same checks without pulling a Solana or Anchor version into this crate.
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"

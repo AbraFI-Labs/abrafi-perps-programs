@@ -1,0 +1,15 @@
+[package]
+name = "settlement-rate"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The sUSDaf settlement rate: staking-account checks, the rate reading and its guard, shared by Vega and vega-liquidity"
+
+# No dependencies: the checks work on raw account bytes and 32-byte keys, so
+# both programs (and their host tests) use the same code without pulling a
+# Solana or Anchor version into this crate.
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"
+serde_json = "1"
